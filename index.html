@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>云朵中国跳棋</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --cream: #fff7df;
+      --cream-deep: #ffe8a7;
+      --blue: #9ed8ff;
+      --blue-deep: #58acef;
+      --green: #bfeccf;
+      --green-deep: #62bf86;
+      --yellow: #ffe589;
+      --ink: #445064;
+      --muted: #7b8797;
+      --panel: rgba(255, 255, 255, 0.78);
+      --shadow: 0 18px 50px rgba(96, 134, 160, 0.2);
+      --slot-size: clamp(24px, 5.6vw, 42px);
+      --piece-size: clamp(22px, 5vw, 38px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(158, 216, 255, 0.55), transparent 30%),
+        radial-gradient(circle at 82% 10%, rgba(191, 236, 207, 0.65), transparent 28%),
+        linear-gradient(145deg, #fffaf0 0%, #eaf8ff 50%, #f2ffe9 100%);
+      overflow-x: hidden;
+    }
+
+    button {
+      border: 0;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .app {
+      width: min(1160px, 100%);
+      margin: 0 auto;
+      padding: 22px;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .logo {
+      width: 52px;
+      height: 52px;
+      display: grid;
+      place-items: center;
+      border-radius: 17px;
+      background: linear-gradient(145deg, #fff0a8, #aee8c2);
+      box-shadow: 0 10px 26px rgba(98, 191, 134, 0.26);
+    }
+
+    .logo-face {
+      position: relative;
+      width: 30px;
+      height: 26px;
+      border-radius: 48% 48% 42% 42%;
+      background: #fffdf3;
+    }
+
+    .logo-face::before,
+    .logo-face::after {
+      content: "";
+      position: absolute;
+      top: 9px;
+      width: 5px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ink);
+    }
+
+    .logo-face::before {
+      left: 8px;
+    }
+
+    .logo-face::after {
+      right: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 4vw, 42px);
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .action-btn {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 14px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 10px 24px rgba(103, 134, 156, 0.16);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 28px rgba(103, 134, 156, 0.2);
+    }
+
+    .game {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .board-wrap,
+    .side-panel {
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      border-radius: 26px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+    }
+
+    .board-wrap {
+      position: relative;
+      padding: clamp(8px, 2.5vw, 22px);
+      min-height: 420px;
+    }
+
+    .board {
+      position: relative;
+      width: min(88vw, 740px);
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+      border-radius: 30px;
+      background:
+        radial-gradient(circle at center, rgba(255, 255, 255, 0.95), rgba(255, 247, 223, 0.62) 64%, rgba(174, 232, 194, 0.24));
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    .board::before {
+      content: "";
+      position: absolute;
+      inset: 8%;
+      border-radius: 42% 58% 48% 52%;
+      background: rgba(158, 216, 255, 0.12);
+      animation: boardFloat 7s ease-in-out infinite;
+    }
+
+    .slot {
+      position: absolute;
+      left: calc(var(--x) * 1%);
+      top: calc(var(--y) * 1%);
+      width: var(--slot-size);
+      height: var(--slot-size);
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.72);
+      border: 2px solid rgba(255, 229, 137, 0.65);
+      box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.9), 0 6px 16px rgba(116, 150, 170, 0.12);
+      transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .slot.camp-a {
+      background: rgba(158, 216, 255, 0.28);
+      border-color: rgba(88, 172, 239, 0.28);
+    }
+
+    .slot.camp-b {
+      background: rgba(191, 236, 207, 0.34);
+      border-color: rgba(98, 191, 134, 0.28);
+    }
+
+    .slot.hint {
+      background: rgba(255, 229, 137, 0.78);
+      border-color: #ffd65c;
+      box-shadow: 0 0 0 8px rgba(255, 229, 137, 0.25), 0 10px 20px rgba(205, 164, 47, 0.18);
+      transform: translate(-50%, -50%) scale(1.12);
+    }
+
+    .slot.hint::after {
+      content: "";
+      width: 38%;
+      height: 38%;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.82);
+    }
+
+    .piece {
+      position: absolute;
+      left: calc(var(--x) * 1%);
+      top: calc(var(--y) * 1%);
+      width: var(--piece-size);
+      height: var(--piece-size);
+      border-radius: 48% 48% 42% 42%;
+      transform: translate(-50%, -54%);
+      z-index: 5;
+      transition: left 0.34s cubic-bezier(.2, .9, .25, 1.15), top 0.34s cubic-bezier(.2, .9, .25, 1.15), filter 0.2s ease;
+      animation: breathe 2.8s ease-in-out infinite;
+    }
+
+    .piece::before,
+    .piece::after {
+      content: "";
+      position: absolute;
+      top: 8%;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: inherit;
+      filter: brightness(1.03);
+    }
+
+    .piece::before {
+      left: 5%;
+    }
+
+    .piece::after {
+      right: 5%;
+    }
+
+    .piece .eye {
+      position: absolute;
+      top: 39%;
+      width: 12%;
+      height: 16%;
+      border-radius: 50%;
+      background: #344052;
+      z-index: 2;
+    }
+
+    .piece .eye.left {
+      left: 31%;
+    }
+
+    .piece .eye.right {
+      right: 31%;
+    }
+
+    .piece .mouth {
+      position: absolute;
+      left: 50%;
+      top: 56%;
+      width: 28%;
+      height: 16%;
+      border-bottom: 3px solid #344052;
+      border-radius: 0 0 999px 999px;
+      transform: translateX(-50%);
+      z-index: 2;
+    }
+
+    .piece .blush {
+      position: absolute;
+      top: 54%;
+      width: 13%;
+      height: 8%;
+      border-radius: 999px;
+      background: rgba(255, 137, 153, 0.42);
+      z-index: 2;
+    }
+
+    .piece .blush.left {
+      left: 17%;
+    }
+
+    .piece .blush.right {
+      right: 17%;
+    }
+
+    .piece.player-a {
+      background: linear-gradient(145deg, #b9e5ff, #69bff6);
+      box-shadow: inset 0 4px 7px rgba(255, 255, 255, 0.78), 0 10px 18px rgba(88, 172, 239, 0.24);
+    }
+
+    .piece.player-b {
+      background: linear-gradient(145deg, #d6f6bc, #75d196);
+      box-shadow: inset 0 4px 7px rgba(255, 255, 255, 0.78), 0 10px 18px rgba(98, 191, 134, 0.24);
+    }
+
+    .piece.waiting .mouth {
+      width: 22%;
+      height: 2px;
+      border-bottom-width: 2px;
+      border-radius: 999px;
+    }
+
+    .piece.happy {
+      animation: breathe 2.5s ease-in-out infinite, tinyBounce 1.7s ease-in-out infinite;
+    }
+
+    .piece.victory {
+      animation: victoryPop 0.8s ease-in-out infinite;
+    }
+
+    .piece.victory .eye {
+      height: 7%;
+      border-radius: 999px;
+    }
+
+    .piece.selected {
+      filter: drop-shadow(0 0 14px rgba(255, 213, 84, 0.9));
+      animation: selectedFloat 1.05s ease-in-out infinite;
+      z-index: 10;
+    }
+
+    .piece.moving {
+      animation: moveHop 0.34s ease-out;
+      z-index: 11;
+    }
+
+    .side-panel {
+      padding: 18px;
+    }
+
+    .status-card {
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.72);
+      margin-bottom: 14px;
+    }
+
+    .label {
+      margin: 0 0 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .current-player {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .player-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      box-shadow: inset 0 3px 6px rgba(255, 255, 255, 0.65);
+    }
+
+    .player-dot.a {
+      background: var(--blue);
+    }
+
+    .player-dot.b {
+      background: var(--green);
+    }
+
+    .message {
+      margin: 8px 0 0;
+      line-height: 1.55;
+      color: #5d6877;
+    }
+
+    .mini-guide {
+      display: grid;
+      gap: 9px;
+      padding: 0;
+      margin: 14px 0 0;
+      list-style: none;
+      color: #657184;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .mini-guide li {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .mini-guide span {
+      flex: 0 0 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      background: var(--cream-deep);
+      color: #6f5f26;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 22px;
+      background: rgba(102, 134, 160, 0.25);
+      backdrop-filter: blur(8px);
+      z-index: 40;
+    }
+
+    .modal.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(480px, 100%);
+      padding: 24px;
+      border-radius: 28px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 28px 70px rgba(70, 105, 130, 0.28);
+    }
+
+    .modal-card h2 {
+      margin: 0 0 12px;
+      font-size: 28px;
+    }
+
+    .modal-card ol {
+      margin: 0 0 18px;
+      padding-left: 24px;
+      color: #5d6877;
+      line-height: 1.75;
+    }
+
+    .primary-btn {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--yellow), var(--green));
+      color: #435041;
+      font-weight: 800;
+      box-shadow: 0 14px 28px rgba(98, 191, 134, 0.24);
+    }
+
+    .win-banner {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      display: none;
+      width: min(380px, calc(100% - 34px));
+      padding: 20px;
+      border-radius: 24px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 18px 50px rgba(76, 114, 142, 0.26);
+      transform: translate(-50%, -50%);
+      z-index: 25;
+    }
+
+    .win-banner.show {
+      display: block;
+      animation: bannerPop 0.5s ease both;
+    }
+
+    .win-banner h2 {
+      margin: 0 0 6px;
+      font-size: 28px;
+    }
+
+    .win-banner p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    @keyframes boardFloat {
+      50% {
+        transform: rotate(3deg) scale(1.03);
+      }
+    }
+
+    @keyframes breathe {
+      50% {
+        transform: translate(-50%, -57%) scale(1.04, 0.97);
+      }
+    }
+
+    @keyframes tinyBounce {
+      50% {
+        margin-top: -3px;
+      }
+    }
+
+    @keyframes selectedFloat {
+      50% {
+        transform: translate(-50%, -66%) scale(1.06);
+      }
+    }
+
+    @keyframes moveHop {
+      50% {
+        transform: translate(-50%, -80%) scale(1.08);
+      }
+    }
+
+    @keyframes victoryPop {
+      50% {
+        transform: translate(-50%, -66%) rotate(4deg) scale(1.1);
+      }
+    }
+
+    @keyframes bannerPop {
+      from {
+        opacity: 0;
+        transform: translate(-50%, -46%) scale(0.92);
+      }
+    }
+
+    @media (max-width: 840px) {
+      .app {
+        padding: 14px;
+      }
+
+      .topbar,
+      .game {
+        grid-template-columns: 1fr;
+      }
+
+      .actions {
+        justify-content: stretch;
+      }
+
+      .action-btn {
+        flex: 1 1 120px;
+      }
+
+      .board-wrap {
+        border-radius: 22px;
+      }
+
+      .board {
+        width: 100%;
+        border-radius: 22px;
+      }
+
+      .side-panel {
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><div class="logo-face"></div></div>
+        <div>
+          <h1>云朵中国跳棋</h1>
+          <p class="subtitle">双人本地对战，把小伙伴送到对面的家。</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="action-btn" id="undoBtn" type="button">悔一步</button>
+        <button class="action-btn" id="restartBtn" type="button">重新开始</button>
+        <button class="action-btn" id="helpBtn" type="button">教学</button>
+      </div>
+    </header>
+
+    <section class="game" aria-label="中国跳棋游戏">
+      <div class="board-wrap">
+        <div class="board" id="board" aria-label="中国跳棋棋盘"></div>
+        <div class="win-banner" id="winBanner" role="status" aria-live="polite">
+          <h2 id="winTitle">玩家A获胜</h2>
+          <p>所有小伙伴都到达对面的家了。</p>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <div class="status-card">
+          <p class="label">当前回合</p>
+          <p class="current-player"><span class="player-dot a" id="playerDot"></span><span id="currentPlayer">玩家A</span></p>
+          <p class="message" id="statusText">点击自己的小生物，选择发光的位置移动。</p>
+        </div>
+
+        <div class="status-card">
+          <p class="label">游戏状态</p>
+          <p class="message" id="gameState">进行中。普通移动一步，跳跃可以越过相邻棋子。</p>
+        </div>
+
+        <ul class="mini-guide" aria-label="玩法提示">
+          <li><span>1</span>点击当前玩家的小生物。</li>
+          <li><span>2</span>柔和发光的位置都可以走。</li>
+          <li><span>3</span>连续跳跃会沿着路径轻轻弹过去。</li>
+          <li><span>4</span>先占满对面营地的一方获胜。</li>
+        </ul>
+      </aside>
+    </section>
+  </main>
+
+  <div class="modal" id="tutorialModal" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
+    <div class="modal-card">
+      <h2 id="tutorialTitle">怎么玩</h2>
+      <ol>
+        <li>点击自己的棋子。</li>
+        <li>选择一个柔和高亮的目标位置。</li>
+        <li>通过跳跃和连续跳跃快速前进。</li>
+        <li>把所有棋子移动到对面营地即可获胜。</li>
+      </ol>
+      <button class="primary-btn" id="startBtn" type="button">开始玩</button>
+    </div>
+  </div>
+
+  <script>
+    const boardEl = document.querySelector("#board");
+    const currentPlayerEl = document.querySelector("#currentPlayer");
+    const playerDotEl = document.querySelector("#playerDot");
+    const statusTextEl = document.querySelector("#statusText");
+    const gameStateEl = document.querySelector("#gameState");
+    const winBannerEl = document.querySelector("#winBanner");
+    const winTitleEl = document.querySelector("#winTitle");
+    const tutorialModalEl = document.querySelector("#tutorialModal");
+    const restartBtn = document.querySelector("#restartBtn");
+    const undoBtn = document.querySelector("#undoBtn");
+    const helpBtn = document.querySelector("#helpBtn");
+    const startBtn = document.querySelector("#startBtn");
+
+    const directions = [
+      [1, 0], [1, -1], [0, -1],
+      [-1, 0], [-1, 1], [0, 1]
+    ];
+
+    const players = {
+      A: { name: "玩家A", className: "player-a", target: "B", dotClass: "a" },
+      B: { name: "玩家B", className: "player-b", target: "A", dotClass: "b" }
+    };
+
+    let positions = [];
+    let positionById = new Map();
+    let board = new Map();
+    let selectedId = null;
+    let legalMoves = new Map();
+    let currentPlayer = "A";
+    let winner = null;
+    let history = [];
+    let movingPieceId = null;
+
+    init();
+
+    function init() {
+      positions = createPositions();
+      positionById = new Map(positions.map(pos => [pos.id, pos]));
+      resetGame();
+      bindEvents();
+
+      if (localStorage.getItem("cloudCheckersTutorialSeen") !== "yes") {
+        tutorialModalEl.classList.add("open");
+      }
+    }
+
+    function bindEvents() {
+      restartBtn.addEventListener("click", resetGame);
+      undoBtn.addEventListener("click", undoMove);
+      helpBtn.addEventListener("click", () => tutorialModalEl.classList.add("open"));
+      startBtn.addEventListener("click", closeTutorial);
+      tutorialModalEl.addEventListener("click", event => {
+        if (event.target === tutorialModalEl) closeTutorial();
+      });
+    }
+
+    function closeTutorial() {
+      localStorage.setItem("cloudCheckersTutorialSeen", "yes");
+      tutorialModalEl.classList.remove("open");
+    }
+
+    function createPositions() {
+      const cells = [];
+
+      for (let q = -8; q <= 8; q++) {
+        for (let r = -8; r <= 8; r++) {
+          const s = -q - r;
+          if (s < -8 || s > 8) continue;
+
+          const insideStar = [q, r, s].filter(value => Math.abs(value) <= 4).length >= 2;
+          if (!insideStar) continue;
+
+          const camp = r <= -5 ? "A" : r >= 5 ? "B" : "";
+          cells.push({ q, r, s, id: idOf(q, r), camp });
+        }
+      }
+
+      const logical = cells.map(cell => ({
+        x: cell.q + cell.r / 2,
+        y: cell.r * 0.866
+      }));
+      const minX = Math.min(...logical.map(point => point.x));
+      const maxX = Math.max(...logical.map(point => point.x));
+      const minY = Math.min(...logical.map(point => point.y));
+      const maxY = Math.max(...logical.map(point => point.y));
+
+      return cells.map(cell => {
+        const x = cell.q + cell.r / 2;
+        const y = cell.r * 0.866;
+        return {
+          ...cell,
+          xPercent: 7 + ((x - minX) / (maxX - minX)) * 86,
+          yPercent: 7 + ((y - minY) / (maxY - minY)) * 86
+        };
+      });
+    }
+
+    function resetGame() {
+      board = new Map();
+      positions.forEach(pos => {
+        if (pos.camp === "A") board.set(pos.id, "A");
+        if (pos.camp === "B") board.set(pos.id, "B");
+      });
+      selectedId = null;
+      legalMoves = new Map();
+      currentPlayer = "A";
+      winner = null;
+      history = [];
+      movingPieceId = null;
+      render();
+      setStatus("点击玩家A的小生物，选择可移动位置。");
+    }
+
+    function render() {
+      boardEl.innerHTML = "";
+
+      positions.forEach(pos => {
+        const slot = document.createElement("button");
+        slot.type = "button";
+        slot.className = `slot ${pos.camp ? `camp-${pos.camp.toLowerCase()}` : ""}`;
+        if (legalMoves.has(pos.id)) slot.classList.add("hint");
+        slot.style.setProperty("--x", pos.xPercent);
+        slot.style.setProperty("--y", pos.yPercent);
+        slot.setAttribute("aria-label", `棋位 ${pos.id}`);
+        slot.addEventListener("click", () => handleSlotClick(pos.id));
+        boardEl.appendChild(slot);
+      });
+
+      positions.forEach(pos => {
+        const owner = board.get(pos.id);
+        if (!owner) return;
+
+        const piece = document.createElement("button");
+        piece.type = "button";
+        piece.className = `piece ${players[owner].className} ${pieceMood(owner)}`;
+        if (selectedId === pos.id) piece.classList.add("selected");
+        if (movingPieceId === pos.id) piece.classList.add("moving");
+        piece.style.setProperty("--x", pos.xPercent);
+        piece.style.setProperty("--y", pos.yPercent);
+        piece.setAttribute("aria-label", `${players[owner].name}的棋子`);
+        piece.innerHTML = `
+          <span class="eye left"></span>
+          <span class="eye right"></span>
+          <span class="mouth"></span>
+          <span class="blush left"></span>
+          <span class="blush right"></span>
+        `;
+        piece.addEventListener("click", event => {
+          event.stopPropagation();
+          handlePieceClick(pos.id);
+        });
+        boardEl.appendChild(piece);
+      });
+
+      currentPlayerEl.textContent = winner ? `${players[winner].name}获胜` : players[currentPlayer].name;
+      playerDotEl.className = `player-dot ${winner ? players[winner].dotClass : players[currentPlayer].dotClass}`;
+      winBannerEl.classList.toggle("show", Boolean(winner));
+      if (winner) winTitleEl.textContent = `${players[winner].name}获胜`;
+      undoBtn.disabled = history.length === 0;
+    }
+
+    function pieceMood(owner) {
+      if (winner) return owner === winner ? "victory" : "waiting";
+      return owner === currentPlayer ? "happy" : "waiting";
+    }
+
+    function handlePieceClick(id) {
+      if (winner) return;
+
+      const owner = board.get(id);
+      if (owner !== currentPlayer) {
+        setStatus(`现在是${players[currentPlayer].name}的回合。`);
+        return;
+      }
+
+      selectedId = id;
+      legalMoves = getLegalMoves(id);
+      render();
+      setStatus(legalMoves.size ? "选择一个发光位置移动。" : "这个小生物暂时没有可走的位置。");
+    }
+
+    function handleSlotClick(id) {
+      if (winner || !selectedId) return;
+
+      const move = legalMoves.get(id);
+      if (!move) {
+        if (!board.has(id)) setStatus("这个位置还不能到达，换一个高亮位置试试。");
+        return;
+      }
+
+      movePiece(selectedId, id, move.path);
+    }
+
+    async function movePiece(fromId, toId, path) {
+      history.push({
+        board: new Map(board),
+        currentPlayer,
+        winner
+      });
+
+      board.delete(fromId);
+      selectedId = null;
+      legalMoves = new Map();
+
+      let visualFrom = fromId;
+      for (const nextId of path.slice(1)) {
+        board.delete(visualFrom);
+        board.set(nextId, currentPlayer);
+        movingPieceId = nextId;
+        render();
+        await wait(path.length > 2 ? 260 : 300);
+        visualFrom = nextId;
+      }
+
+      movingPieceId = null;
+
+      const result = checkWinner();
+      if (result) {
+        winner = result;
+        gameStateEl.textContent = `${players[result].name}已经占满对面营地。`;
+        render();
+        return;
+      }
+
+      currentPlayer = currentPlayer === "A" ? "B" : "A";
+      render();
+      setStatus(`轮到${players[currentPlayer].name}了。`);
+      gameStateEl.textContent = "进行中。可以普通移动，也可以连续跳跃。";
+    }
+
+    function undoMove() {
+      const previous = history.pop();
+      if (!previous) {
+        setStatus("还没有可以悔回的步骤。");
+        return;
+      }
+
+      board = new Map(previous.board);
+      currentPlayer = previous.currentPlayer;
+      winner = previous.winner;
+      selectedId = null;
+      legalMoves = new Map();
+      movingPieceId = null;
+      gameStateEl.textContent = "已悔回上一步。";
+      render();
+      setStatus(`轮到${players[currentPlayer].name}。`);
+    }
+
+    function getLegalMoves(fromId) {
+      const from = positionById.get(fromId);
+      const moves = new Map();
+
+      directions.forEach(([dq, dr]) => {
+        const nextId = idOf(from.q + dq, from.r + dr);
+        if (positionById.has(nextId) && !board.has(nextId)) {
+          moves.set(nextId, { type: "step", path: [fromId, nextId] });
+        }
+      });
+
+      getJumpMoves(fromId).forEach((move, id) => moves.set(id, move));
+      return moves;
+    }
+
+    function getJumpMoves(fromId) {
+      const jumps = new Map();
+      const queue = [{ id: fromId, path: [fromId] }];
+      const visited = new Set([fromId]);
+
+      while (queue.length) {
+        const current = queue.shift();
+        const pos = positionById.get(current.id);
+
+        directions.forEach(([dq, dr]) => {
+          const middleId = idOf(pos.q + dq, pos.r + dr);
+          const landingId = idOf(pos.q + dq * 2, pos.r + dr * 2);
+
+          if (!positionById.has(landingId) || !board.has(middleId) || board.has(landingId) || visited.has(landingId)) {
+            return;
+          }
+
+          const path = [...current.path, landingId];
+          visited.add(landingId);
+          jumps.set(landingId, { type: "jump", path });
+          queue.push({ id: landingId, path });
+        });
+      }
+
+      return jumps;
+    }
+
+    function checkWinner() {
+      return ["A", "B"].find(player => {
+        const targetCamp = players[player].target;
+        return positions
+          .filter(pos => pos.camp === targetCamp)
+          .every(pos => board.get(pos.id) === player);
+      });
+    }
+
+    function setStatus(text) {
+      statusTextEl.textContent = text;
+    }
+
+    function idOf(q, r) {
+      return `${q},${r}`;
+    }
+
+    function wait(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+  </script>
+</body>
+</html>
