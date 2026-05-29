@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -568,6 +569,51 @@
         padding: 14px;
       }
     }
+  
+    .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .choice-btn {
+      min-height: 72px;
+      padding: 12px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--ink);
+      font-weight: 900;
+      box-shadow: 0 12px 28px rgba(103, 134, 156, 0.18);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .choice-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 34px rgba(103, 134, 156, 0.22);
+    }
+
+    .choice-btn small {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .ai-thinking .board {
+      cursor: wait;
+    }
+
+    .ai-thinking .piece {
+      pointer-events: none;
+    }
+
+    @media (max-width: 520px) {
+      .choice-grid {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
 </head>
 <body>
@@ -577,7 +623,7 @@
         <div class="logo" aria-hidden="true"><div class="logo-face"></div></div>
         <div>
           <h1>云朵中国跳棋</h1>
-          <p class="subtitle">双人本地对战，把小伙伴送到对面的家。</p>
+          <p class="subtitle">人机对战，把你的小伙伴送到对面的家。</p>
         </div>
       </div>
       <div class="actions">
@@ -591,7 +637,7 @@
       <div class="board-wrap">
         <div class="board" id="board" aria-label="中国跳棋棋盘"></div>
         <div class="win-banner" id="winBanner" role="status" aria-live="polite">
-          <h2 id="winTitle">玩家A获胜</h2>
+          <h2 id="winTitle">你获胜啦</h2>
           <p>所有小伙伴都到达对面的家了。</p>
         </div>
       </div>
@@ -599,7 +645,7 @@
       <aside class="side-panel">
         <div class="status-card">
           <p class="label">当前回合</p>
-          <p class="current-player"><span class="player-dot a" id="playerDot"></span><span id="currentPlayer">玩家A</span></p>
+          <p class="current-player"><span class="player-dot a" id="playerDot"></span><span id="currentPlayer">选择先手</span></p>
           <p class="message" id="statusText">点击自己的小生物，选择发光的位置移动。</p>
         </div>
 
@@ -609,14 +655,29 @@
         </div>
 
         <ul class="mini-guide" aria-label="玩法提示">
-          <li><span>1</span>点击当前玩家的小生物。</li>
+          <li><span>1</span>点击你自己的小生物。</li>
           <li><span>2</span>柔和发光的位置都可以走。</li>
           <li><span>3</span>连续跳跃会沿着路径轻轻弹过去。</li>
-          <li><span>4</span>先占满对面营地的一方获胜。</li>
+          <li><span>4</span>比 AI 更快占满对面营地。</li>
         </ul>
       </aside>
     </section>
   </main>
+
+  <div class="modal open" id="modeModal" role="dialog" aria-modal="true" aria-labelledby="modeTitle">
+    <div class="modal-card">
+      <h2 id="modeTitle">选择开局方式</h2>
+      <ol>
+        <li>你可以选择先走或后走。</li>
+        <li>蓝色小生物是你，绿色小生物是 AI。</li>
+        <li>AI 会自动选择移动位置。</li>
+      </ol>
+      <div class="choice-grid">
+        <button class="choice-btn" id="humanFirstBtn" type="button">我先走<small>你从下方营地出发</small></button>
+        <button class="choice-btn" id="aiFirstBtn" type="button">AI 先走<small>AI 从上方营地出发</small></button>
+      </div>
+    </div>
+  </div>
 
   <div class="modal" id="tutorialModal" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
     <div class="modal-card">
@@ -640,10 +701,13 @@
     const winBannerEl = document.querySelector("#winBanner");
     const winTitleEl = document.querySelector("#winTitle");
     const tutorialModalEl = document.querySelector("#tutorialModal");
+    const modeModalEl = document.querySelector("#modeModal");
     const restartBtn = document.querySelector("#restartBtn");
     const undoBtn = document.querySelector("#undoBtn");
     const helpBtn = document.querySelector("#helpBtn");
     const startBtn = document.querySelector("#startBtn");
+    const humanFirstBtn = document.querySelector("#humanFirstBtn");
+    const aiFirstBtn = document.querySelector("#aiFirstBtn");
 
     const directions = [
       [1, 0], [1, -1], [0, -1],
@@ -651,8 +715,8 @@
     ];
 
     const players = {
-      A: { name: "玩家A", className: "player-a", target: "B", dotClass: "a" },
-      B: { name: "玩家B", className: "player-b", target: "A", dotClass: "b" }
+      A: { baseName: "上方小队", target: "B", dotClass: "a" },
+      B: { baseName: "下方小队", target: "A", dotClass: "b" }
     };
 
     let positions = [];
@@ -661,28 +725,30 @@
     let selectedId = null;
     let legalMoves = new Map();
     let currentPlayer = "A";
+    let humanPlayer = "A";
+    let aiPlayer = "B";
     let winner = null;
     let history = [];
     let movingPieceId = null;
+    let aiThinking = false;
+    let gameStarted = false;
 
     init();
 
     function init() {
       positions = createPositions();
       positionById = new Map(positions.map(pos => [pos.id, pos]));
-      resetGame();
       bindEvents();
-
-      if (localStorage.getItem("cloudCheckersTutorialSeen") !== "yes") {
-        tutorialModalEl.classList.add("open");
-      }
+      resetGame({ showMode: true });
     }
 
     function bindEvents() {
-      restartBtn.addEventListener("click", resetGame);
+      restartBtn.addEventListener("click", () => resetGame({ showMode: true }));
       undoBtn.addEventListener("click", undoMove);
       helpBtn.addEventListener("click", () => tutorialModalEl.classList.add("open"));
       startBtn.addEventListener("click", closeTutorial);
+      humanFirstBtn.addEventListener("click", () => startMatch(true));
+      aiFirstBtn.addEventListener("click", () => startMatch(false));
       tutorialModalEl.addEventListener("click", event => {
         if (event.target === tutorialModalEl) closeTutorial();
       });
@@ -691,6 +757,30 @@
     function closeTutorial() {
       localStorage.setItem("cloudCheckersTutorialSeen", "yes");
       tutorialModalEl.classList.remove("open");
+    }
+
+    function startMatch(humanStarts) {
+      humanPlayer = "B";
+      aiPlayer = "A";
+      currentPlayer = humanStarts ? humanPlayer : aiPlayer;
+      gameStarted = true;
+      modeModalEl.classList.remove("open");
+      selectedId = null;
+      legalMoves = new Map();
+      render();
+
+      if (localStorage.getItem("cloudCheckersTutorialSeen") !== "yes") {
+        tutorialModalEl.classList.add("open");
+      }
+
+      if (currentPlayer === aiPlayer) {
+        setStatus("AI 先走，它正在想想...");
+        gameStateEl.textContent = "AI 正在思考第一步。";
+        scheduleAiMove();
+      } else {
+        setStatus("轮到你啦，点击蓝色小生物开始移动。");
+        gameStateEl.textContent = "你先走。普通移动一步，跳跃可以越过相邻棋子。";
+      }
     }
 
     function createPositions() {
@@ -729,7 +819,7 @@
       });
     }
 
-    function resetGame() {
+    function resetGame(options = {}) {
       board = new Map();
       positions.forEach(pos => {
         if (pos.camp === "A") board.set(pos.id, "A");
@@ -738,11 +828,19 @@
       selectedId = null;
       legalMoves = new Map();
       currentPlayer = "A";
+      humanPlayer = "A";
+      aiPlayer = "B";
       winner = null;
       history = [];
       movingPieceId = null;
+      aiThinking = false;
+      gameStarted = false;
+      document.body.classList.remove("ai-thinking");
+      winBannerEl.classList.remove("show");
       render();
-      setStatus("点击玩家A的小生物，选择可移动位置。");
+      setStatus("请选择你先走，还是 AI 先走。");
+      gameStateEl.textContent = "等待开局。";
+      if (options.showMode) modeModalEl.classList.add("open");
     }
 
     function render() {
@@ -766,12 +864,12 @@
 
         const piece = document.createElement("button");
         piece.type = "button";
-        piece.className = `piece ${players[owner].className} ${pieceMood(owner)}`;
+        piece.className = `piece ${pieceClass(owner)} ${pieceMood(owner)}`;
         if (selectedId === pos.id) piece.classList.add("selected");
         if (movingPieceId === pos.id) piece.classList.add("moving");
         piece.style.setProperty("--x", pos.xPercent);
         piece.style.setProperty("--y", pos.yPercent);
-        piece.setAttribute("aria-label", `${players[owner].name}的棋子`);
+        piece.setAttribute("aria-label", `${displayName(owner)}的棋子`);
         piece.innerHTML = `
           <span class="eye left"></span>
           <span class="eye right"></span>
@@ -786,24 +884,46 @@
         boardEl.appendChild(piece);
       });
 
-      currentPlayerEl.textContent = winner ? `${players[winner].name}获胜` : players[currentPlayer].name;
-      playerDotEl.className = `player-dot ${winner ? players[winner].dotClass : players[currentPlayer].dotClass}`;
+      currentPlayerEl.textContent = winner ? `${displayName(winner)}获胜` : turnLabel();
+      playerDotEl.className = `player-dot ${winner ? dotClass(winner) : dotClass(currentPlayer)}`;
       winBannerEl.classList.toggle("show", Boolean(winner));
-      if (winner) winTitleEl.textContent = `${players[winner].name}获胜`;
-      undoBtn.disabled = history.length === 0;
+      if (winner) winTitleEl.textContent = winner === humanPlayer ? "你获胜啦" : "AI 获胜啦";
+      undoBtn.disabled = history.length === 0 || aiThinking;
+      restartBtn.disabled = aiThinking;
+    }
+
+    function displayName(owner) {
+      if (owner === humanPlayer) return "你";
+      if (owner === aiPlayer) return "AI";
+      return players[owner].baseName;
+    }
+
+    function turnLabel() {
+      if (!gameStarted) return "选择先手";
+      if (aiThinking) return "AI 思考中";
+      return currentPlayer === humanPlayer ? "你的回合" : "AI 回合";
+    }
+
+    function dotClass(owner) {
+      return owner === humanPlayer ? "a" : "b";
+    }
+
+    function pieceClass(owner) {
+      return owner === humanPlayer ? "player-a" : "player-b";
     }
 
     function pieceMood(owner) {
       if (winner) return owner === winner ? "victory" : "waiting";
+      if (aiThinking && owner === aiPlayer) return "happy";
       return owner === currentPlayer ? "happy" : "waiting";
     }
 
     function handlePieceClick(id) {
-      if (winner) return;
+      if (!gameStarted || winner || aiThinking || currentPlayer !== humanPlayer) return;
 
       const owner = board.get(id);
-      if (owner !== currentPlayer) {
-        setStatus(`现在是${players[currentPlayer].name}的回合。`);
+      if (owner !== humanPlayer) {
+        setStatus("现在是你的回合，请点击蓝色小生物。");
         return;
       }
 
@@ -814,7 +934,7 @@
     }
 
     function handleSlotClick(id) {
-      if (winner || !selectedId) return;
+      if (!gameStarted || winner || aiThinking || currentPlayer !== humanPlayer || !selectedId) return;
 
       const move = legalMoves.get(id);
       if (!move) {
@@ -822,16 +942,35 @@
         return;
       }
 
-      movePiece(selectedId, id, move.path);
+      movePiece(selectedId, id, move.path, humanPlayer);
     }
 
-    async function movePiece(fromId, toId, path) {
-      history.push({
-        board: new Map(board),
-        currentPlayer,
-        winner
-      });
+    async function movePiece(fromId, toId, path, mover) {
+      history.push(snapshot());
+      await animateMove(fromId, path, mover);
 
+      const result = checkWinner();
+      if (result) {
+        winner = result;
+        gameStateEl.textContent = result === humanPlayer ? "你已经占满对面营地。" : "AI 已经占满对面营地。";
+        render();
+        return;
+      }
+
+      currentPlayer = currentPlayer === "A" ? "B" : "A";
+      render();
+
+      if (currentPlayer === aiPlayer) {
+        setStatus("AI 正在思考...");
+        gameStateEl.textContent = "AI 正在寻找可以跳得更远的位置。";
+        scheduleAiMove();
+      } else {
+        setStatus("轮到你啦。点击蓝色小生物移动。");
+        gameStateEl.textContent = "进行中。可以普通移动，也可以连续跳跃。";
+      }
+    }
+
+    async function animateMove(fromId, path, mover) {
       board.delete(fromId);
       selectedId = null;
       legalMoves = new Map();
@@ -839,45 +978,140 @@
       let visualFrom = fromId;
       for (const nextId of path.slice(1)) {
         board.delete(visualFrom);
-        board.set(nextId, currentPlayer);
+        board.set(nextId, mover);
         movingPieceId = nextId;
         render();
-        await wait(path.length > 2 ? 260 : 300);
+        await wait(path.length > 2 ? 230 : 290);
         visualFrom = nextId;
       }
 
       movingPieceId = null;
+    }
 
-      const result = checkWinner();
-      if (result) {
-        winner = result;
-        gameStateEl.textContent = `${players[result].name}已经占满对面营地。`;
+    function scheduleAiMove() {
+      if (winner) return;
+      aiThinking = true;
+      document.body.classList.add("ai-thinking");
+      selectedId = null;
+      legalMoves = new Map();
+      render();
+      const delay = 800 + Math.floor(Math.random() * 420);
+      window.setTimeout(makeAiMove, delay);
+    }
+
+    async function makeAiMove() {
+      if (winner || currentPlayer !== aiPlayer) {
+        aiThinking = false;
+        document.body.classList.remove("ai-thinking");
         render();
         return;
       }
 
-      currentPlayer = currentPlayer === "A" ? "B" : "A";
+      const move = chooseAiMove();
+      if (!move) {
+        currentPlayer = humanPlayer;
+        aiThinking = false;
+        document.body.classList.remove("ai-thinking");
+        render();
+        setStatus("AI 暂时没有可走位置，轮到你啦。");
+        return;
+      }
+
+      history.push(snapshot());
+      await animateMove(move.fromId, move.path, aiPlayer);
+      aiThinking = false;
+      document.body.classList.remove("ai-thinking");
+
+      const result = checkWinner();
+      if (result) {
+        winner = result;
+        gameStateEl.textContent = result === humanPlayer ? "你已经占满对面营地。" : "AI 已经占满对面营地。";
+        render();
+        return;
+      }
+
+      currentPlayer = humanPlayer;
       render();
-      setStatus(`轮到${players[currentPlayer].name}了。`);
+      setStatus("AI 移动完成，轮到你啦。点击蓝色小生物移动。");
       gameStateEl.textContent = "进行中。可以普通移动，也可以连续跳跃。";
     }
 
+    function chooseAiMove() {
+      const allMoves = [];
+      positions.forEach(pos => {
+        if (board.get(pos.id) !== aiPlayer) return;
+        getLegalMoves(pos.id).forEach(move => {
+          allMoves.push({ fromId: pos.id, ...move, score: scoreAiMove(pos.id, move) });
+        });
+      });
+
+      if (!allMoves.length) return null;
+      allMoves.sort((a, b) => b.score - a.score);
+      const topScore = allMoves[0].score;
+      const bestMoves = allMoves.filter(move => Math.abs(move.score - topScore) < 0.001);
+      return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+    }
+
+    function scoreAiMove(fromId, move) {
+      const from = positionById.get(fromId);
+      const to = positionById.get(move.path[move.path.length - 1]);
+      const targetCamp = players[aiPlayer].target;
+      const direction = aiPlayer === "A" ? 1 : -1;
+      const progress = direction * (to.r - from.r);
+      const inTarget = to.camp === targetCamp ? 100 : 0;
+      const jumpBonus = move.type === "jump" ? 16 : 0;
+      const chainBonus = Math.max(0, move.path.length - 2) * 10;
+      const centerBonus = -Math.abs(to.q) * 0.25;
+      const randomTiny = Math.random() * 0.5;
+      return inTarget + progress * 8 + jumpBonus + chainBonus + centerBonus + randomTiny;
+    }
+
     function undoMove() {
-      const previous = history.pop();
-      if (!previous) {
+      if (aiThinking) {
+        setStatus("AI 正在移动，等它走完再悔棋。");
+        return;
+      }
+
+      if (!history.length) {
         setStatus("还没有可以悔回的步骤。");
         return;
       }
 
-      board = new Map(previous.board);
-      currentPlayer = previous.currentPlayer;
-      winner = previous.winner;
+      let previous = history.pop();
+      if (currentPlayer === humanPlayer && history.length) {
+        previous = history.pop();
+      }
+
+      restoreSnapshot(previous);
       selectedId = null;
       legalMoves = new Map();
       movingPieceId = null;
-      gameStateEl.textContent = "已悔回上一步。";
+      aiThinking = false;
+      document.body.classList.remove("ai-thinking");
+      gameStateEl.textContent = "已悔回到你上一步之前。";
       render();
-      setStatus(`轮到${players[currentPlayer].name}。`);
+      setStatus("轮到你重新选择。");
+    }
+
+    function snapshot() {
+      return {
+        board: new Map(board),
+        currentPlayer,
+        humanPlayer,
+        aiPlayer,
+        winner,
+        gameStarted
+      };
+    }
+
+    function restoreSnapshot(state) {
+      board = new Map(state.board);
+      currentPlayer = state.currentPlayer;
+      humanPlayer = state.humanPlayer;
+      aiPlayer = state.aiPlayer;
+      winner = state.winner;
+      gameStarted = state.gameStarted;
+      if (currentPlayer !== humanPlayer) currentPlayer = humanPlayer;
     }
 
     function getLegalMoves(fromId) {
